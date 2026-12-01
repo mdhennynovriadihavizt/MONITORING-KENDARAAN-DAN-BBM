@@ -610,7 +610,7 @@ button:disabled { opacity:.85; cursor:wait; }
             <th>Pengemudi</th>
             <th>SPBU & Lokasi</th>
             <th>Volume</th>
-            <th>Nominal</th>
+            <th>Total Biaya</th>
             <th>Bukti Foto</th>
             <th>Status</th>
             <th>Aksi</th>
@@ -1394,7 +1394,7 @@ function renderDashboard() {
   $('requestLegend').innerHTML = statuses.map((s,i) => `<div><span><i class="dot" style="background:${colors[i]}"></i>${s}</span><b>${counts[i]}</b></div>`).join('');
  
   let recent = [
-    ...db.fuel.map(f => ({date:f.date, type:'Pengisian BBM', person:`[${f.bidang||'BITU'}] ${vehicleLabel(db.vehicles.find(v=>v.id===f.vehicleId))}`, detail:`${num(f.liters)} L · ${rupiah(f.amount)}`, status:fuelStatus(f), sort:f.date||''})),
+    ...db.fuel.map(f => ({date:f.date, type:'Pengisian BBM', person:`[${f.bidang||'BITU'}] ${vehicleLabel(db.vehicles.find(v=>v.id===f.vehicleId))}`, detail:`${num(f.liters)} L · ${rupiah(fuelCosts(f).total)}`, status:fuelStatus(f), sort:f.date||''})),
     ...db.requests.map(r => ({date:r.createdAt||r.departDate, type:'Permintaan Mobil', person:`${r.requester||'—'} · ${r.division||'—'}`, detail:r.destination||'—', status:r.status, sort:r.createdAt||r.departDate||''}))
   ].sort((a,b) => b.sort.localeCompare(a.sort)).slice(0,6);
 
@@ -1424,7 +1424,18 @@ function openFuelForm(fId=null) {
   <div><label>Metode Pembayaran *</label><select name="method" required><option ${f.method==='Struk / Tunai'?'selected':''}>Struk / Tunai</option><option ${f.method==='Kartu BBM'?'selected':''}>Kartu BBM</option></select></div>
   <div><label>Jenis BBM *</label><select name="fuelType" required>${['Pertalite','Pertamax','Pertamax Turbo','Solar','Dexlite','Pertamina Dex','Lainnya'].map(x=>`<option ${f.fuelType===x?'selected':''}>${x}</option>`).join('')}</select></div>
   <div><label>Volume (Liter) *</label><input name="liters" type="number" min="0.01" step="0.01" required value="${esc(f.liters??'')}" placeholder="Contoh: 35.5"></div>
-  <div><label>Nominal (Rp) *</label><input name="amount" type="number" min="0" step="1" required value="${esc(f.amount??'')}" placeholder="Contoh: 350000"></div>
+  <div class="full" style="background:#f8fafc;padding:16px;border-radius:14px;border:1px solid #e2e8f0">
+    <label style="color:#2563eb;margin-bottom:10px">💰 Rincian Biaya</label>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
+      <div><label>Biaya BBM (Rp)</label><input name="amount" type="number" min="0" step="1" value="${esc(f.amount??'')}" placeholder="0"></div>
+      <div><label>Biaya E-Toll (Rp)</label><input name="costEtoll" type="number" min="0" step="1" value="${esc(f.costEtoll??'')}" placeholder="0"></div>
+      <div><label>Biaya Lain-Lain (Rp)</label><input name="costOther" type="number" min="0" step="1" value="${esc(f.costOther??'')}" placeholder="0"></div>
+    </div>
+    <div id="costEtollNote" style="font-size:11px;color:#64748b;margin-top:6px"></div>
+    <div style="margin-top:12px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <span style="font-size:12px;font-weight:800;color:#1d4ed8">TOTAL BIAYA YANG DIGUNAKAN (otomatis)</span><b id="costTotal" style="font-size:20px;color:#1e3a8a">Rp 0</b>
+    </div>
+  </div>
   <div><label>Odometer / KM *</label><input name="odometer" type="number" min="0" step="1" required value="${esc(f.odometer??'')}" placeholder="KM kendaraan saat isi BBM"></div>
   <div><label>No. Struk / Kartu</label><input name="reference" value="${esc(f.reference||'')}" placeholder="Nomor referensi"></div>
   <div><label>Nama SPBU *</label><input name="spbu" required value="${esc(f.spbu||f.station||'')}" placeholder="Contoh: SPBU 24.351.12"></div>
@@ -1458,6 +1469,7 @@ function openFuelForm(fId=null) {
     <label style="display:flex;gap:10px;align-items:center;cursor:pointer;color:#2563eb;margin:0"><input type="checkbox" name="withEtoll" style="width:auto;margin:0" onchange="$('etollInFuel').style.display=this.checked?'grid':'none'"> 💳 Sekaligus ajukan permintaan E-Toll</label>
     <div id="etollInFuel" style="display:none;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px">
       <div><label>Nomor Kartu E-Toll *</label><input name="etoll_card" autocomplete="off"></div>
+      <div><label>Saldo Awal (Rp) *</label><input type="number" name="etoll_awal" min="1" step="1"></div>
       <div><label>Saldo Akhir (Rp) *</label><input type="number" name="etoll_balance" min="0" step="1"></div>
       <div style="grid-column:1/-1">
         <span style="font-size:11px;font-weight:700;color:#64748b">Lampiran E-Toll (foto kartu / saldo E-Toll)</span>
@@ -1468,27 +1480,47 @@ function openFuelForm(fId=null) {
           <input type="hidden" name="etoll_photo" id="etollFuelPhotoData">
         </div>
       </div>
-      <div style="grid-column:1/-1;font-size:11px;color:#64748b">Saldo Awal dan Saldo Yang Digunakan dilengkapi Admin. Permintaan E-Toll diproses terpisah dan juga muncul di menu Permintaan E-Toll.</div>
+      <div style="grid-column:1/-1;font-size:11px;color:#64748b">Biaya E-Toll otomatis = Saldo Awal − Saldo Akhir. Permintaan E-Toll diproses terpisah dan juga muncul di menu Permintaan E-Toll.</div>
     </div></div>` : ''}
 
   <div class="full"><label>Catatan</label><textarea name="notes" rows="2" placeholder="Keterangan tambahan">${esc(f.notes||'')}</textarea></div>
   </div><div class="form-actions"><button type="button" class="secondary" onclick="closeModal()">Batal</button><button class="primary" type="submit">${currentUser.role==='admin'?'Simpan Pengisian':'Kirim Permintaan'}</button></div></form>`);
 
+  const fForm = $('fuelForm'), lockedEt = !!(fId && f.etollId);
+  const updCost = () => {
+    const el = fForm.elements, bbm = Number(el.amount.value) || 0, oth = Number(el.costOther.value) || 0, chk = el.withEtoll;
+    let et = 0, note = '';
+    if (chk && chk.checked) {
+      const aw = Number(el.etoll_awal.value) || 0, ak = Number(el.etoll_balance.value) || 0;
+      et = (aw > 0 && el.etoll_balance.value !== '' && ak <= aw) ? aw - ak : 0;
+      el.costEtoll.value = et; el.costEtoll.readOnly = true; note = 'Biaya E-Toll otomatis: Saldo Awal − Saldo Akhir E-Toll.';
+    } else if (lockedEt) {
+      et = fuelCosts(f).etoll; el.costEtoll.value = et; el.costEtoll.readOnly = true; note = 'Biaya E-Toll otomatis dari Saldo Yang Digunakan pada permintaan E-Toll terkait (diubah lewat menu Permintaan E-Toll).';
+    } else { el.costEtoll.readOnly = false; et = Number(el.costEtoll.value) || 0; }
+    $('costEtollNote').textContent = note; $('costTotal').textContent = rupiah(bbm + et + oth);
+  };
+  fForm.addEventListener('input', updCost); fForm.addEventListener('change', updCost); updCost();
+
   $('fuelForm').onsubmit = e => {
     e.preventDefault();
     let d = Object.fromEntries(new FormData(e.target));
     d.liters = Number(d.liters);
-    d.amount = Number(d.amount);
+    d.amount = Number(d.amount) || 0;          // Biaya BBM
+    d.costEtoll = Number(d.costEtoll) || 0;
+    d.costOther = Number(d.costOther) || 0;
     d.odometer = Number(d.odometer);
+    if (d.amount + d.costEtoll + d.costOther <= 0 && !d.withEtoll) { toast('Isi minimal satu biaya: BBM, E-Toll, atau Lain-Lain.'); return; }
     // Opsi E-Toll (hanya saat membuat baru)
     let tol = null;
     if (!fId && d.withEtoll) {
-      const bal = Number(d.etoll_balance);
-      if (!d.etoll_card || d.etoll_balance === '' || !(bal >= 0)) { toast('Lengkapi data E-Toll: nomor kartu dan Saldo Akhir.'); return; }
-      tol = { id:id(), createdAt:today(), createdBy:currentUser.name, status:'Menunggu', requester:d.driver, division:d.bidang + ' - ' + d.subBagian, bidang:d.bidang, subBagian:d.subBagian, card:d.etoll_card.trim(), vehicleId:d.vehicleId, balance:bal, purpose:'Diajukan bersama permintaan BBM' };
+      const bal = Number(d.etoll_balance), awal = Number(d.etoll_awal);
+      if (!d.etoll_card || d.etoll_awal === '' || !(awal > 0) || d.etoll_balance === '' || !(bal >= 0)) { toast('Lengkapi data E-Toll: nomor kartu, Saldo Awal, dan Saldo Akhir.'); return; }
+      if (bal > awal) { toast('Saldo Akhir tidak boleh lebih besar dari Saldo Awal.'); return; }
+      d.costEtoll = awal - bal;
+      tol = { id:id(), createdAt:today(), createdBy:currentUser.name, status:'Menunggu', requester:d.driver, division:d.bidang + ' - ' + d.subBagian, bidang:d.bidang, subBagian:d.subBagian, card:d.etoll_card.trim(), vehicleId:d.vehicleId, amount:awal, balance:bal, topupAmount:awal - bal, purpose:'Diajukan bersama permintaan BBM' };
       if (d.etoll_photo) tol.photo1 = d.etoll_photo;
     }
-    ['withEtoll','etoll_card','etoll_balance','etoll_photo'].forEach(k => delete d[k]);
+    ['withEtoll','etoll_card','etoll_awal','etoll_balance','etoll_photo'].forEach(k => delete d[k]);
     if(fId){ db.fuel = db.fuel.map(x => x.id===fId ? {...x,...d} : x); }
     else {
       const fid = id();
@@ -1553,7 +1585,7 @@ function renderFuel() {
       <td>${esc(f.driver)}</td>
       <td><b>${esc(f.spbu||f.station||'—')}</b><br><span style="color:#64748b;font-size:11px">${esc(f.location||'—')}</span></td>
       <td>${num(f.liters)} L<br><span style="color:#64748b;font-size:11px">${esc(f.fuelType)}</span></td>
-      <td><b style="color:#2563eb">${rupiah(f.amount)}</b></td>
+      <td>${costCell(f)}</td>
       <td>${photoBadge}</td>
       <td>${badge(fuelStatus(f))}${f.status==='Ditolak'&&f.adminNotes?`<br><span style="color:#64748b;font-size:11px">${esc(f.adminNotes)}</span>`:''}</td>
       <td><div class="rowactions">
@@ -1563,7 +1595,7 @@ function renderFuel() {
     </tr>`;
   }).join('') : '<tr><td colspan="10" class="empty">Belum ada permintaan BBM.</td></tr>';
 
-  $('fuelCount').textContent = `Menampilkan ${rows.length} dari ${db.fuel.length} transaksi · Total nominal disetujui: ${rupiah(rows.filter(fuelApproved).reduce((s,x)=>s+x.amount,0))}`;
+  $('fuelCount').textContent = `Menampilkan ${rows.length} dari ${db.fuel.length} transaksi · Total biaya disetujui: ${rupiah(rows.filter(fuelApproved).reduce((s,x)=>s+fuelCosts(x).total,0))}`;
 }
 
 const PRINT_CSS = `
@@ -1583,6 +1615,11 @@ const PRINT_CSS = `
  .photo-grid p{font-size:11px;color:#64748b;text-align:center;margin:6px 0 0;font-weight:600}
  .signatures{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:40px;text-align:center;font-size:12px;page-break-inside:avoid}
  .sig-box{padding-top:60px;border-top:1px solid #000;width:70%;margin:auto;font-weight:700}
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ tr{page-break-inside:avoid}
+ .cost-head th{background:#1e3a8a !important;color:#fff;text-align:left;letter-spacing:.6px}
+ td.amt{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+ .total-row td.amt{font-size:16px}
  .logo{height:62px;width:auto;object-fit:contain}
  .status-chip{display:inline-block;padding:3px 10px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-weight:700;font-size:12px}
  .total-row th,.total-row td{background:#eff6ff;font-weight:800;color:#1e3a8a;font-size:14px}
@@ -1654,7 +1691,6 @@ function printFuel(fId) {
   ['Metode Pembayaran', f.method||'—'],
   ['Jenis Bahan Bakar (BBM)', f.fuelType||'—'],
   ['Volume BBM', `${num(f.liters)} Liter`],
-  ['Total Nominal', rupiah(f.amount)],
   ['Odometer Kendaraan', `${num(f.odometer)} KM`],
   ['Nomor Struk / Referensi', f.reference||'—'],
   ['Nama SPBU', f.spbu||f.station||'—'],
@@ -1662,7 +1698,14 @@ function printFuel(fId) {
   ['Catatan Transaksi', f.notes||'—']
  ];
  
- const body = rows.map(([label,value]) => `<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`).join('');
+ const cs = fuelCosts(f);
+ const mk = r => r.map(([label,value]) => `<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`).join('');
+ const costRows = `<tr class="cost-head"><th colspan="2">TOTAL PENGGUNAAN</th></tr>
+   <tr><th>Biaya BBM</th><td class="amt">${rupiah(cs.bbm)}</td></tr>
+   <tr><th>Biaya E-Toll</th><td class="amt">${rupiah(cs.etoll)}</td></tr>
+   <tr><th>Biaya Lain-Lain</th><td class="amt">${rupiah(cs.other)}</td></tr>
+   <tr class="total-row"><th>Total Biaya Yang Digunakan</th><td class="amt"><b>${rupiah(cs.total)}</b></td></tr>`;
+ const body = mk(rows.slice(0, 7)) + costRows + mk(rows.slice(7));
  
  let photosHtml = '';
  if (f.photo1 || f.photo2) {
@@ -1787,6 +1830,19 @@ function compressImage(file, cb, maxSide=1000, quality=0.75) {
 function etollUsed(r) {
   const a = Number(r.amount), b = Number(r.balance);
   return (a > 0 && r.balance != null && r.balance !== '' && b >= 0 && a >= b) ? a - b : null;
+}
+
+// Rincian biaya BBM: Total = Biaya BBM + Biaya E-Toll + Biaya Lain-Lain (kosong = 0)
+// Biaya BBM disimpan di field lama `amount`, sehingga data lama otomatis terbaca sebagai Biaya BBM.
+function fuelCosts(f) {
+  const bbm = Number(f.amount) || 0, other = Number(f.costOther) || 0;
+  let et = Number(f.costEtoll) || 0;
+  if (f.etollId) { const t = (db.etoll || []).find(x => x.id === f.etollId); const u = t ? etollUsed(t) : null; if (u != null) et = u; }
+  return { bbm, etoll: et, other, total: bbm + et + other };
+}
+function costCell(f) {
+  const c = fuelCosts(f);
+  return `<b style="color:#2563eb">${rupiah(c.total)}</b><br><span style="color:#64748b;font-size:11px;line-height:1.5">BBM ${rupiah(c.bbm)}<br>E-Toll ${rupiah(c.etoll)}<br>Lain-Lain ${rupiah(c.other)}</span>`;
 }
 
 function renderEtoll() {
@@ -2069,7 +2125,7 @@ function openImportCsvModal(defaultType='fuel') {
 function exportCSV(kind) {
   if (!requireAdmin()) return;
  if(kind==='fuel'){
-  downloadCSV('Permintaan_BBM',['Tanggal','Bidang','Sub-Bagian','Nomor Polisi','Merek/Model','Pengemudi','Metode','Jenis BBM','Liter','Nominal Rupiah','Odometer KM','Referensi','SPBU','Lokasi','Catatan','Status'],db.fuel.map(f=>{let v=db.vehicles.find(x=>x.id===f.vehicleId)||{};return [f.date,f.bidang||'BITU',f.subBagian||'',v.plate,v.model,f.driver,f.method,f.fuelType,f.liters,f.amount,f.odometer,f.reference,f.spbu||f.station,f.location,f.notes,fuelStatus(f)]}))
+  downloadCSV('Permintaan_BBM',['Tanggal','Bidang','Sub-Bagian','Nomor Polisi','Merek/Model','Pengemudi','Metode','Jenis BBM','Liter','Biaya BBM','Biaya E-Toll','Biaya Lain-Lain','Total Biaya Yang Digunakan','Odometer KM','Referensi','SPBU','Lokasi','Catatan','Status'],db.fuel.map(f=>{let v=db.vehicles.find(x=>x.id===f.vehicleId)||{};return [f.date,f.bidang||'BITU',f.subBagian||'',v.plate,v.model,f.driver,f.method,f.fuelType,f.liters,...(c=>[c.bbm,c.etoll,c.other,c.total])(fuelCosts(f)),f.odometer,f.reference,f.spbu||f.station,f.location,f.notes,fuelStatus(f)]}))
  } else if(kind==='vehicles'){
   downloadCSV('Data_Kendaraan',['Nomor Polisi','Merek/Model','Jenis','Nomor Kartu BBM','Driver Default','Status'],db.vehicles.map(v=>[v.plate,v.model,v.type,v.card,v.driver,v.status]))
  } else if(kind==='requests'){
