@@ -407,7 +407,6 @@ button:disabled { opacity:.85; cursor:wait; }
   }
 }
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 </head>
 <body>
 
@@ -603,7 +602,7 @@ button:disabled { opacity:.85; cursor:wait; }
         <select id="fuelMethodFilter" onchange="renderFuel()"><option value="">Semua Metode</option><option>Struk / Tunai</option><option>Kartu BBM</option></select>
         
       </div>
-      <button class="outline admin-only" onclick="exportCSV('fuel')">Ekspor Excel</button>
+      <button class="outline admin-only" onclick="exportCSV('fuel')">Ekspor CSV</button>
     </div>
     <div class="tablewrap">
       <table>
@@ -649,7 +648,7 @@ button:disabled { opacity:.85; cursor:wait; }
       <div class="filters">
         <select id="requestStatusFilter" onchange="renderRequests()"><option value="">Semua Status</option><option>Menunggu</option><option>Disetujui</option><option>Ditolak</option><option>Selesai</option></select>
       </div>
-      <button class="outline admin-only" onclick="exportCSV('requests')">Ekspor Excel</button>
+      <button class="outline admin-only" onclick="exportCSV('requests')">Ekspor CSV</button>
     </div>
     <div class="tablewrap">
       <table>
@@ -678,7 +677,7 @@ button:disabled { opacity:.85; cursor:wait; }
       <button class="primary" onclick="openVehicleForm()">＋ Tambah Kendaraan</button>
     </div>
   </div>
-  <div class="panel"><div class="toolbar"><div class="search"><input id="vehicleSearch" placeholder="Cari nomor polisi, merek, jenis..." oninput="renderVehicles()"></div><button class="outline" onclick="exportCSV('vehicles')">Ekspor Excel</button></div><div class="tablewrap"><table><thead><tr><th>Nomor Polisi</th><th>Merek / Model</th><th>Jenis</th><th>Kartu BBM</th><th>Driver Default</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="vehicleTable"></tbody></table></div><div class="notice" id="vehicleCount"></div></div>
+  <div class="panel"><div class="toolbar"><div class="search"><input id="vehicleSearch" placeholder="Cari nomor polisi, merek, jenis..." oninput="renderVehicles()"></div><button class="outline" onclick="exportCSV('vehicles')">Ekspor CSV</button></div><div class="tablewrap"><table><thead><tr><th>Nomor Polisi</th><th>Merek / Model</th><th>Jenis</th><th>Kartu BBM</th><th>Driver Default</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="vehicleTable"></tbody></table></div><div class="notice" id="vehicleCount"></div></div>
 </section>
 
 <section class="section" id="page-etoll">
@@ -692,7 +691,7 @@ button:disabled { opacity:.85; cursor:wait; }
     <div class="toolbar">
       <div class="search"><input id="etollSearch" placeholder="Cari pemohon, kartu, kendaraan, keperluan..." oninput="renderEtoll()"></div>
       <div class="filters"><select id="etollStatusFilter" onchange="renderEtoll()"><option value="">Semua Status</option><option>Menunggu</option><option>Disetujui</option><option>Sudah Diisi</option><option>Selesai</option><option>Ditolak</option></select></div>
-      <button class="outline admin-only" onclick="exportEtoll()">Ekspor Excel</button>
+      <button class="outline admin-only" onclick="exportEtoll()">Ekspor CSV</button>
     </div>
     <div class="tablewrap"><table>
       <thead><tr><th>Tanggal</th><th>Pemohon / Divisi</th><th>Kartu & Kendaraan</th><th>Saldo Awal</th><th>Saldo Akhir</th><th>Saldo Yang Digunakan</th><th>Keperluan</th><th>Status</th><th>Aksi</th></tr></thead>
@@ -2084,7 +2083,7 @@ function exportEtoll() {
   const headers = ['Tanggal Pengajuan','Pemohon','Divisi','Nomor Kartu','Kendaraan','Saldo Awal','Saldo Akhir','Saldo Yang Digunakan','Tanggal Diisi','Keperluan','Status','Bukti'];
   const body = list.map(r => [r.createdAt,r.requester,r.division,r.card,vehicleLabel(db.vehicles.find(v=>v.id===r.vehicleId)),r.amount||'',r.balance,etollUsed(r)!=null?etollUsed(r):'',r.topupDate||'',r.purpose,r.status,r.proof?'Ada':'Belum']);
   const tot = headers.map(() => ''); tot[0] = 'TOTAL (DISETUJUI / DIPROSES)'; tot[7] = list.filter(etollApproved).reduce((t,r) => t + (etollUsed(r) || 0), 0);
-  downloadSheet('Laporan_E-Toll', 'LAPORAN PERMINTAAN E-TOLL — PT SUCOFINDO (PERSERO) PUMA SCI BANDAR LAMPUNG', headers, body, tot);
+  downloadReportCSV('Laporan_E-Toll', 'LAPORAN PERMINTAAN E-TOLL — PT SUCOFINDO (PERSERO) PUMA SCI BANDAR LAMPUNG', headers, body, tot);
 }
 
 function quickFuelStatus(fId, status) {
@@ -2188,26 +2187,19 @@ function renderReports() {
 }
 
 function csvCell(v) { let s = String(v??''); if(/^[=+\-@]/.test(s)) s = "'"+s; return '"'+s.replace(/"/g,'""')+'"'; }
-// Ekspor Excel (.xlsx) mengikuti filter Tahun & Periode; judul + periode tertulis di atas tabel dan di nama file.
-function downloadSheet(base, title, headers, rows, totalsRow) {
-  const r = periodRange(), fname = `${base}_Periode_${r.file}`;
+// Ekspor CSV murni (tanpa pustaka eksternal): mengikuti filter Tahun & Periode.
+// Baris atas = judul, periode, tanggal cetak; baris bawah = TOTAL. UTF-8 BOM agar rapi di Microsoft Excel.
+// Setiap sel diapit tanda kutip ganda (koma / baris baru di dalam teks tidak menggeser kolom).
+function downloadReportCSV(base, title, headers, rows, totalsRow) {
+  const r = periodRange(), fname = `${base}_Periode_${r.file}.csv`;
   const aoa = [[title], ['Periode: ' + r.label], ['Dicetak: ' + today() + ' oleh ' + (currentUser.name || '-')], [], headers, ...rows];
   if (totalsRow) aoa.push(totalsRow);
-  if (window.XLSX) {
-    const ws = XLSX.utils.aoa_to_sheet(aoa), last = Math.max(headers.length - 1, 0);
-    ws['!cols'] = headers.map((h, i) => ({ wch: Math.min(38, Math.max(String(h).length + 2, ...rows.slice(0, 300).map(x => String(x[i] ?? '').length + 2))) }));
-    ws['!merges'] = [0, 1, 2].map(n => ({ s: { r: n, c: 0 }, e: { r: n, c: last } }));
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, base.replace(/[\\\/?*\[\]:_]/g, ' ').slice(0, 31));
-    XLSX.writeFile(wb, fname + '.xlsx');
-    toast('File Excel berhasil diekspor: ' + fname + '.xlsx');
-    return;
-  }
-  const csv = '\uFEFF' + aoa.map(x => x.map(csvCell).join(';')).join('\r\n');   // cadangan bila pustaka Excel gagal dimuat
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-  a.download = fname + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  const csv = '\uFEFF' + aoa.map(x => x.map(csvCell).join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+  a.download = fname; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast('File CSV (Excel) berhasil diekspor: ' + fname + '.csv');
+  toast('File CSV berhasil diekspor: ' + fname);
 }
 
 function downloadCSV(name, headers, rows) {
@@ -2217,7 +2209,7 @@ function downloadCSV(name, headers, rows) {
   a.download = `SUCOFINDO_PUMA_SCI_${name}_${today()}.csv`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast('File CSV Excel berhasil diekspor.');
+  toast('File CSV berhasil diekspor.');
 }
 
 function openImportCsvModal(defaultType='fuel') {
@@ -2254,13 +2246,13 @@ function exportCSV(kind) {
   const body = list.map(f => { const v = db.vehicles.find(x => x.id === f.vehicleId) || {}, c = fuelCosts(f); return [f.date,f.bidang||'BITU',f.subBagian||'',v.plate,v.model,f.driver,f.method,f.fuelType,Number(f.liters)||0,c.bbm,c.etoll,c.other,c.total,f.odometer,f.reference,f.spbu||f.station,f.location,f.notes,fuelStatus(f)]; });
   const ok = list.filter(fuelApproved), sum = k => ok.reduce((t,f) => t + fuelCosts(f)[k], 0);
   const tot = headers.map(() => ''); tot[0] = 'TOTAL (DISETUJUI)'; tot[8] = ok.reduce((t,f) => t + (Number(f.liters)||0), 0); tot[9] = sum('bbm'); tot[10] = sum('etoll'); tot[11] = sum('other'); tot[12] = sum('total');
-  downloadSheet('Laporan_BBM', 'LAPORAN PERMINTAAN BBM — PT SUCOFINDO (PERSERO) PUMA SCI BANDAR LAMPUNG', headers, body, tot);
+  downloadReportCSV('Laporan_BBM', 'LAPORAN PERMINTAAN BBM — PT SUCOFINDO (PERSERO) PUMA SCI BANDAR LAMPUNG', headers, body, tot);
  } else if(kind==='bidang-summary' || kind==='vehicle-summary'){
   const fs = reportFuel(); if (!fs.length) { toast('Tidak ada data pada periode terpilih.'); return; }
   const { bd, veh } = aggregateFuel(fs), isB = kind === 'bidang-summary', src = isB ? bd : veh;
   const body = Object.entries(src).sort((a,b) => isB ? 0 : b[1].total - a[1].total).map(([n,d]) => [n,d.count,d.liters,d.bbm,d.total,d.liters ? Math.round(d.bbm / d.liters) : 0]);
   const tot = ['TOTAL', body.reduce((t,x)=>t+x[1],0), body.reduce((t,x)=>t+x[2],0), body.reduce((t,x)=>t+x[3],0), body.reduce((t,x)=>t+x[4],0), ''];
-  downloadSheet(isB ? 'Rekap_BBM_Per_Bidang' : 'Rekap_BBM_Per_Kendaraan', 'REKAP BBM ' + (isB ? 'PER BIDANG' : 'PER KENDARAAN') + ' (DISETUJUI) — PT SUCOFINDO PUMA SCI BANDAR LAMPUNG', [isB ? 'Bidang' : 'Kendaraan','Jumlah Transaksi','Total Liter','Biaya BBM','Total Biaya Yang Digunakan','Rata-Rata BBM / Liter'], body, tot);
+  downloadReportCSV(isB ? 'Rekap_BBM_Per_Bidang' : 'Rekap_BBM_Per_Kendaraan', 'REKAP BBM ' + (isB ? 'PER BIDANG' : 'PER KENDARAAN') + ' (DISETUJUI) — PT SUCOFINDO PUMA SCI BANDAR LAMPUNG', [isB ? 'Bidang' : 'Kendaraan','Jumlah Transaksi','Total Liter','Biaya BBM','Total Biaya Yang Digunakan','Rata-Rata BBM / Liter'], body, tot);
  } else if(kind==='vehicles'){
   downloadCSV('Data_Kendaraan',['Nomor Polisi','Merek/Model','Jenis','Nomor Kartu BBM','Driver Default','Status'],db.vehicles.map(v=>[v.plate,v.model,v.type,v.card,v.driver,v.status]))
  } else if(kind==='requests'){
