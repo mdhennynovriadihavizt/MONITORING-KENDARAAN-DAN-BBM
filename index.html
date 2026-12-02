@@ -233,6 +233,9 @@ tbody tr:hover { background: #f8fafc; }
 .filters { display: flex; gap: 10px; align-items: center; }
 .filters select { width: auto; min-width: 140px; }
 
+.period-box { background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px; margin-bottom:16px; }
+.period-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+.period-label { margin-top:10px; font-size:12px; color:#475569; }
 .reportcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 20px; }
 .reportcard { padding: 22px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
 .reportcard span { font-size: 12px; color: var(--text-muted); font-weight: 700; text-transform: uppercase; }
@@ -404,6 +407,7 @@ button:disabled { opacity:.85; cursor:wait; }
   }
 }
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 </head>
 <body>
 
@@ -590,13 +594,14 @@ button:disabled { opacity:.85; cursor:wait; }
     </div>
   </div>
   <div class="hint"><b>Kontrol Pencatatan:</b> Isi data transaksi BBM lengkap beserta foto bukti fisik. Permintaan baru berstatus <b>Menunggu</b> sampai disetujui Admin PUMA SCI; cetak bukti tersedia setelah disetujui.</div>
+  <div id="periodBox-fuel"></div>
   <div class="panel">
     <div class="toolbar">
       <div class="search"><input id="fuelSearch" placeholder="Cari bidang, kendaraan, pengemudi, SPBU..." oninput="renderFuel()"></div>
       <div class="filters">
         <select id="fuelBidangFilter" onchange="renderFuel()"><option value="">Semua Bidang</option><option>BITU</option><option>BIP</option><option>PDO</option><option>DUKBIS</option></select>
         <select id="fuelMethodFilter" onchange="renderFuel()"><option value="">Semua Metode</option><option>Struk / Tunai</option><option>Kartu BBM</option></select>
-        <select id="fuelMonthFilter" onchange="renderFuel()"><option value="">Semua Bulan</option></select>
+        
       </div>
       <button class="outline admin-only" onclick="exportCSV('fuel')">Ekspor Excel</button>
     </div>
@@ -682,6 +687,7 @@ button:disabled { opacity:.85; cursor:wait; }
     <div class="actions"><button class="primary" onclick="openEtollForm()">＋ Ajukan Permintaan E-Toll</button></div>
   </div>
   <div class="hint"><b>Alur:</b> Ajukan permintaan (isi saldo kartu saat ini) → Admin menyetujui → Admin mengisi saldo kartu (status <b>Sudah Diisi</b>) → Pemohon <b>mengunggah bukti</b> → <b>Selesai</b>.</div>
+  <div id="periodBox-etoll"></div>
   <div class="panel">
     <div class="toolbar">
       <div class="search"><input id="etollSearch" placeholder="Cari pemohon, kartu, kendaraan, keperluan..." oninput="renderEtoll()"></div>
@@ -710,10 +716,23 @@ button:disabled { opacity:.85; cursor:wait; }
 
 <section class="section" id="page-reports">
   <div class="welcome"><div><h3>Laporan & Ekspor Data</h3><p>Rekapitulasi lengkap monitoring BBM dan operasional.</p></div><button class="primary" onclick="exportCSV('all')">⇩ Ekspor Semua Data</button></div>
-  <div class="panel" style="margin-bottom:20px"><div class="panel-head"><div><h4>Filter Periode Laporan</h4><p>Filter berdasarkan tanggal pengisian BBM & pengajuan</p></div></div><div class="formwrap" style="padding:24px"><div class="formgrid"><div><label for="reportFrom">Dari Tanggal</label><input type="date" id="reportFrom"></div><div><label for="reportTo">Sampai Tanggal</label><input type="date" id="reportTo"></div></div><div class="form-actions"><button class="secondary" onclick="clearReportFilter()">Reset Filter</button><button class="primary" onclick="renderReports()">Terapkan Filter</button></div></div></div>
-  <div class="reportcards"><div class="reportcard"><span>Total Pengeluaran BBM</span><strong id="reportSpend">Rp0</strong></div><div class="reportcard"><span>Total Volume BBM</span><strong id="reportVolume">0 L</strong></div><div class="reportcard"><span>Total Transaksi</span><strong id="reportTransactions">0</strong></div></div>
-  <div class="panel" style="margin-bottom:20px"><div class="panel-head"><div><h4>Rekap BBM Per Bidang</h4><p>Penggunaan BBM berdasarkan unit bidang</p></div><button class="outline tiny" onclick="exportCSV('bidang-summary')">Ekspor Rekap Bidang</button></div><div class="tablewrap"><table><thead><tr><th>Bidang</th><th>Jumlah Transaksi</th><th>Total Volume (L)</th><th>Total Nominal (Rp)</th><th>Rata-Rata / Liter</th></tr></thead><tbody id="reportBidangTable"></tbody></table></div></div>
-  <div class="panel" style="margin-bottom:20px"><div class="panel-head"><div><h4>Rekap BBM Per Kendaraan</h4><p>Penggunaan BBM per armada mobil</p></div><button class="outline tiny" onclick="exportCSV('vehicle-summary')">Ekspor Rekap Kendaraan</button></div><div class="tablewrap"><table><thead><tr><th>Kendaraan</th><th>Jumlah Transaksi</th><th>Total Liter</th><th>Total Nominal</th><th>Rata-Rata / Liter</th></tr></thead><tbody id="reportVehicleTable"></tbody></table></div></div>
+  <div id="periodBox-reports"></div>
+  <div class="reportcards">
+    <div class="reportcard"><span>Biaya BBM</span><strong id="reportSpend">Rp0</strong></div>
+    <div class="reportcard"><span>Biaya E-Toll</span><strong id="reportEtollCost">Rp0</strong></div>
+    <div class="reportcard"><span>Biaya Lain-Lain</span><strong id="reportOtherCost">Rp0</strong></div>
+    <div class="reportcard"><span>Total Biaya Yang Digunakan</span><strong id="reportTotalCost">Rp0</strong></div>
+    <div class="reportcard"><span>Total Volume BBM</span><strong id="reportVolume">0 L</strong></div>
+    <div class="reportcard"><span>Total Transaksi BBM</span><strong id="reportTransactions">0</strong></div>
+  </div>
+  <div class="panel" style="margin-bottom:20px"><div class="panel-head"><div><h4>Rekap BBM Per Bidang</h4><p>Penggunaan BBM berdasarkan unit bidang</p></div><button class="outline tiny" onclick="exportCSV('bidang-summary')">Ekspor Rekap Bidang</button></div><div class="tablewrap"><table><thead><tr><th>Bidang</th><th>Jumlah Transaksi</th><th>Total Volume (L)</th><th>Biaya BBM (Rp)</th><th>Total Biaya (Rp)</th><th>Rata-Rata BBM / Liter</th></tr></thead><tbody id="reportBidangTable"></tbody></table></div></div>
+  <div class="panel" style="margin-bottom:20px"><div class="panel-head"><div><h4>Rekap BBM Per Kendaraan</h4><p>Penggunaan BBM per armada mobil</p></div><button class="outline tiny" onclick="exportCSV('vehicle-summary')">Ekspor Rekap Kendaraan</button></div><div class="tablewrap"><table><thead><tr><th>Kendaraan</th><th>Jumlah Transaksi</th><th>Total Liter</th><th>Biaya BBM (Rp)</th><th>Total Biaya (Rp)</th><th>Rata-Rata BBM / Liter</th></tr></thead><tbody id="reportVehicleTable"></tbody></table></div></div>
+  <div class="panel" style="margin-bottom:20px"><div class="panel-head"><div><h4>Rekap E-Toll</h4><p>Permintaan E-Toll pada periode terpilih</p></div><button class="outline tiny" onclick="exportEtoll()">Ekspor Rekap E-Toll</button></div>
+    <div class="reportcards" style="padding:0 22px 22px;margin:0">
+      <div class="reportcard"><span>Jumlah Permintaan</span><strong id="reportEtollCount">0</strong></div>
+      <div class="reportcard"><span>Disetujui / Diproses</span><strong id="reportEtollApproved">0</strong></div>
+      <div class="reportcard"><span>Total Saldo Yang Digunakan</span><strong id="reportEtollUsed">Rp0</strong></div>
+    </div></div>
 </section>
 </div>
 </main>
@@ -1347,17 +1366,88 @@ function renderAll() {
   renderAvailability();
   renderEtoll();
   renderVehicles();
-  renderMonthOptions();
+  renderPeriodBoxes();
   if ($('page-reports') && $('page-reports').classList.contains('active')) renderReports();
 }
 
-function renderMonthOptions() {
-  const sel = $('fuelMonthFilter');
-  if (!sel) return;
-  const old = sel.value;
-  const months = [...new Set(db.fuel.map(f => (f.date||'').slice(0,7)).filter(Boolean))].sort().reverse();
-  sel.innerHTML = '<option value="">Semua bulan</option>' + months.map(m => `<option value="${m}">${new Date(m+'-02').toLocaleDateString('id-ID',{month:'long',year:'numeric'})}</option>`).join('');
-  sel.value = months.includes(old) ? old : '';
+// ====== FILTER PERIODE (Tahun + Rentang Bulan / Tanggal) ======
+const MONTHS = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const MON3 = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+const pad2 = n => String(n).padStart(2, '0');
+let period = { year: new Date().getFullYear(), mode: 'month', m1: 1, m2: 12, d1: '', d2: '' };
+let periodSig = '';
+
+const fmtD = d => `${d.slice(8, 10)} ${MON3[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
+const fmtFileD = d => `${d.slice(8, 10)}-${MON3[+d.slice(5, 7) - 1]}-${d.slice(0, 4)}`;
+const etollApproved = r => ['Disetujui', 'Sudah Diisi', 'Selesai'].includes(r.status);
+
+function periodYears() {
+  const set = new Set([new Date().getFullYear()]);
+  const add = d => { const y = parseInt(String(d || '').slice(0, 4), 10); if (y >= 2000 && y <= 2200) set.add(y); };
+  (db.fuel || []).forEach(f => add(f.date));
+  (db.etoll || []).forEach(r => add(r.createdAt));
+  if (typeof period.year === 'number') set.add(period.year);
+  return [...set].sort((a, b) => b - a);
+}
+function monthRange(y, m1, m2) {
+  const last = new Date(y, m2, 0).getDate();   // otomatis benar untuk Februari kabisat
+  return { start: `${y}-${pad2(m1)}-01`, end: `${y}-${pad2(m2)}-${pad2(last)}`, last };
+}
+function periodRange() {
+  if (period.year === 'all') return { start: null, end: null, label: 'Semua Tahun (seluruh data historis)', short: 'Semua Tahun', file: 'Semua_Tahun' };
+  const y = period.year;
+  if (period.mode === 'date' && period.d1 && period.d2) {
+    let a = period.d1, b = period.d2; if (a > b) [a, b] = [b, a];
+    return { start: a, end: b, label: `${fmtD(a)} – ${fmtD(b)}`, short: `${fmtD(a)} – ${fmtD(b)}`, file: `${fmtFileD(a)}_sd_${fmtFileD(b)}` };
+  }
+  const m1 = period.m1, m2 = Math.max(period.m1, period.m2), r = monthRange(y, m1, m2);
+  const label = m1 === m2
+    ? `${MONTHS[m1 - 1]} ${y} (01 ${MON3[m1 - 1]} – ${r.last} ${MON3[m1 - 1]} ${y})`
+    : `${MONTHS[m1 - 1]} (01 ${MON3[m1 - 1]} ${y}) – ${MONTHS[m2 - 1]} (${r.last} ${MON3[m2 - 1]} ${y})`;
+  return { start: r.start, end: r.end, label, short: m1 === m2 ? `${MONTHS[m1 - 1]} ${y}` : `${MONTHS[m1 - 1]} – ${MONTHS[m2 - 1]} ${y}`, file: m1 === m2 ? `${MONTHS[m1 - 1]}_${y}` : `${MONTHS[m1 - 1]}-${MONTHS[m2 - 1]}_${y}` };
+}
+function inPeriod(dateStr) {
+  const r = periodRange(); if (!r.start) return true;
+  const d = String(dateStr || '').slice(0, 10);
+  return d >= r.start && d <= r.end;
+}
+function seedPeriodDates() {
+  if (period.year === 'all') return;
+  const r = monthRange(period.year, period.m1, Math.max(period.m1, period.m2));
+  period.d1 = r.start; period.d2 = r.end;
+}
+function periodControlHtml() {
+  const y = period.year, r = periodRange();
+  const yearOpts = `<option value="all" ${y === 'all' ? 'selected' : ''}>Semua Tahun</option>` + periodYears().map(x => `<option value="${x}" ${x === y ? 'selected' : ''}>${x}</option>`).join('');
+  let body = '';
+  if (y !== 'all') {
+    const mOpts = (sel, end) => MONTHS.map((m, i) => { const n = i + 1, day = end ? new Date(y, n, 0).getDate() : 1; return `<option value="${n}" ${n === sel ? 'selected' : ''}>${m} (${pad2(day)} ${MON3[i]} ${y})</option>`; }).join('');
+    body = `<div><label>Jenis Periode</label><select onchange="setPeriod('mode',this.value)"><option value="month" ${period.mode === 'month' ? 'selected' : ''}>Rentang Bulan</option><option value="date" ${period.mode === 'date' ? 'selected' : ''}>Rentang Tanggal</option></select></div>` +
+      (period.mode === 'date'
+        ? `<div><label>Tanggal Awal</label><input type="date" min="${y}-01-01" max="${y}-12-31" value="${period.d1}" onchange="setPeriod('d1',this.value)"></div><div><label>Tanggal Akhir</label><input type="date" min="${y}-01-01" max="${y}-12-31" value="${period.d2}" onchange="setPeriod('d2',this.value)"></div>`
+        : `<div><label>Bulan Awal</label><select onchange="setPeriod('m1',this.value)">${mOpts(period.m1, false)}</select></div><div><label>Bulan Akhir</label><select onchange="setPeriod('m2',this.value)">${mOpts(period.m2, true)}</select></div><div><label>Pilih Cepat</label><select onchange="setPeriod('quick',this.value)"><option value="">— pilih —</option><option value="year">Semua Bulan (Setahun Penuh)</option><option value="q1">Triwulan I (Jan–Mar)</option><option value="q2">Triwulan II (Apr–Jun)</option><option value="q3">Triwulan III (Jul–Sep)</option><option value="q4">Triwulan IV (Okt–Des)</option><option value="s1">Semester 1 (Jan–Jun)</option><option value="s2">Semester 2 (Jul–Des)</option></select></div>`);
+  }
+  return `<div class="period-box"><div class="period-grid"><div><label>Tahun</label><select onchange="setPeriod('year',this.value)">${yearOpts}</select></div>${body}</div><div class="period-label">📅 Periode data: <b>${esc(r.label)}</b></div></div>`;
+}
+function renderPeriodBoxes(force) {
+  const sig = JSON.stringify([periodYears(), period]);
+  if (!force && sig === periodSig) return;
+  periodSig = sig;
+  ['fuel', 'etoll', 'reports'].forEach(k => { const el = $('periodBox-' + k); if (el) el.innerHTML = periodControlHtml(); });
+}
+function setPeriod(key, val) {
+  if (key === 'year') { period.year = val === 'all' ? 'all' : Number(val); if (period.mode === 'date') seedPeriodDates(); }
+  else if (key === 'mode') { period.mode = val; if (val === 'date') seedPeriodDates(); }
+  else if (key === 'm1') { period.m1 = +val; if (period.m2 < period.m1) period.m2 = period.m1; }
+  else if (key === 'm2') { period.m2 = +val; if (period.m2 < period.m1) period.m1 = period.m2; }
+  else if (key === 'quick') { const q = { year:[1,12], q1:[1,3], q2:[4,6], q3:[7,9], q4:[10,12], s1:[1,6], s2:[7,12] }[val]; if (q) { period.mode = 'month'; period.m1 = q[0]; period.m2 = q[1]; } }
+  else if (key === 'd1' || key === 'd2') {
+    const y = period.year; let v = val || '';
+    if (v && v < `${y}-01-01`) v = `${y}-01-01`; if (v && v > `${y}-12-31`) v = `${y}-12-31`;
+    period[key] = v;
+    if (period.d1 && period.d2 && period.d1 > period.d2) [period.d1, period.d2] = [period.d2, period.d1];
+  }
+  renderPeriodBoxes(true); renderAll();
 }
 
 function renderDashboard() {
@@ -1564,12 +1654,11 @@ function renderFuel() {
   const q = $('fuelSearch').value.toLowerCase();
   const bFilter = $('fuelBidangFilter').value;
   const method = $('fuelMethodFilter').value;
-  const month = $('fuelMonthFilter').value;
 
   let rows = db.fuel.filter(f => {
     let v = db.vehicles.find(x => x.id === f.vehicleId) || {};
     let str = [f.bidang||'BITU', f.subBagian, v.plate, v.model, f.driver, f.reference, f.spbu, f.location, f.fuelType, f.method].join(' ').toLowerCase();
-    return str.includes(q) && (!bFilter || (f.bidang||'BITU')===bFilter) && (!method || f.method===method) && (!month || (f.date||'').startsWith(month));
+    return str.includes(q) && (!bFilter || (f.bidang||'BITU')===bFilter) && (!method || f.method===method) && inPeriod(f.date);
   }).sort((a,b) => (b.date||'').localeCompare(a.date||''));
 
   const isAdmin = currentUser.role === 'admin';
@@ -1595,7 +1684,10 @@ function renderFuel() {
     </tr>`;
   }).join('') : '<tr><td colspan="10" class="empty">Belum ada permintaan BBM.</td></tr>';
 
-  $('fuelCount').textContent = `Menampilkan ${rows.length} dari ${db.fuel.length} transaksi · Total biaya disetujui: ${rupiah(rows.filter(fuelApproved).reduce((s,x)=>s+fuelCosts(x).total,0))}`;
+  {
+    const ok = rows.filter(fuelApproved).map(fuelCosts), sum = k => ok.reduce((t, c) => t + c[k], 0);
+    $('fuelCount').innerHTML = `Menampilkan ${rows.length} dari ${db.fuel.filter(f => inPeriod(f.date)).length} transaksi · Periode: ${esc(periodRange().short)}<br>Disetujui → Biaya BBM <b>${rupiah(sum('bbm'))}</b> · Biaya E-Toll <b>${rupiah(sum('etoll'))}</b> · Biaya Lain-Lain <b>${rupiah(sum('other'))}</b> · <b style="color:#1d4ed8">Total Biaya Yang Digunakan ${rupiah(sum('total'))}</b>`;
+  }
 }
 
 const PRINT_CSS = `
@@ -1850,7 +1942,7 @@ function renderEtoll() {
   const isAdmin = currentUser.role === 'admin';
   const q = $('etollSearch').value.toLowerCase(), st = $('etollStatusFilter').value;
   const all = db.etoll || [];
-  const rows = all.filter(r => [r.requester,r.division,r.card,r.purpose,vehicleLabel(db.vehicles.find(v=>v.id===r.vehicleId))].join(' ').toLowerCase().includes(q) && (!st || r.status===st))
+  const rows = all.filter(r => [r.requester,r.division,r.card,r.purpose,vehicleLabel(db.vehicles.find(v=>v.id===r.vehicleId))].join(' ').toLowerCase().includes(q) && (!st || r.status===st) && inPeriod(r.createdAt))
     .sort((a,b) => (b.createdAt||'').localeCompare(a.createdAt||''));
   const sub = t => `<br><span style="color:#64748b;font-size:11px">${t}</span>`;
   $('etollTable').innerHTML = rows.length ? rows.map(r => {
@@ -1874,7 +1966,7 @@ function renderEtoll() {
       <td>${badge(r.status)}${note}</td>
       <td><div class="rowactions">${act||'—'}</div></td></tr>`;
   }).join('') : '<tr><td colspan="9" class="empty">Belum ada permintaan E-Toll.</td></tr>';
-  $('etollCount').textContent = `Menampilkan ${rows.length} dari ${all.length} permintaan`;
+  $('etollCount').innerHTML = `Menampilkan ${rows.length} dari ${all.filter(r => inPeriod(r.createdAt)).length} permintaan · Periode: ${esc(periodRange().short)}<br>Disetujui / diproses: ${rows.filter(etollApproved).length} · <b style="color:#1d4ed8">Total Saldo Yang Digunakan ${rupiah(rows.filter(etollApproved).reduce((t, r) => t + (etollUsed(r) || 0), 0))}</b>`;
 }
 
 function openEtollForm() {
@@ -1984,8 +2076,12 @@ function viewEtollProof(rId) {
 
 function exportEtoll() {
   if (!requireAdmin()) return;
-  downloadCSV('Permintaan_E-Toll', ['Tanggal Pengajuan','Pemohon','Divisi','Nomor Kartu','Kendaraan','Saldo Awal','Saldo Akhir','Saldo Yang Digunakan','Tanggal Diisi','Keperluan','Status','Bukti'],
-    (db.etoll||[]).map(r => [r.createdAt,r.requester,r.division,r.card,vehicleLabel(db.vehicles.find(v=>v.id===r.vehicleId)),r.amount||'',r.balance,etollUsed(r)!=null?etollUsed(r):'',r.topupDate||'',r.purpose,r.status,r.proof?'Ada':'Belum']));
+  const list = (db.etoll || []).filter(r => inPeriod(r.createdAt)).sort((a,b) => (a.createdAt||'').localeCompare(b.createdAt||''));
+  if (!list.length) { toast('Tidak ada data E-Toll pada periode terpilih.'); return; }
+  const headers = ['Tanggal Pengajuan','Pemohon','Divisi','Nomor Kartu','Kendaraan','Saldo Awal','Saldo Akhir','Saldo Yang Digunakan','Tanggal Diisi','Keperluan','Status','Bukti'];
+  const body = list.map(r => [r.createdAt,r.requester,r.division,r.card,vehicleLabel(db.vehicles.find(v=>v.id===r.vehicleId)),r.amount||'',r.balance,etollUsed(r)!=null?etollUsed(r):'',r.topupDate||'',r.purpose,r.status,r.proof?'Ada':'Belum']);
+  const tot = headers.map(() => ''); tot[0] = 'TOTAL (DISETUJUI / DIPROSES)'; tot[7] = list.filter(etollApproved).reduce((t,r) => t + (etollUsed(r) || 0), 0);
+  downloadSheet('Laporan_E-Toll', 'LAPORAN PERMINTAAN E-TOLL — PT SUCOFINDO (PERSERO) PUMA SCI BANDAR LAMPUNG', headers, body, tot);
 }
 
 function quickFuelStatus(fId, status) {
@@ -2055,38 +2151,62 @@ function deleteItem(type, itemId) {
 }
 
 function dateInRange(d, from, to) { return (!from || d >= from) && (!to || d <= to); }
-function reportFuel() { return db.fuel.filter(f => fuelApproved(f) && dateInRange(f.date||'', $('reportFrom').value, $('reportTo').value)); }
+function reportFuel() { return db.fuel.filter(f => fuelApproved(f) && inPeriod(f.date)); }
 
-function renderReports() {
- let fs = reportFuel();
- $('reportSpend').textContent = rupiah(fs.reduce((s,x)=>s+Number(x.amount||0),0));
- $('reportVolume').textContent = num(fs.reduce((s,x)=>s+Number(x.liters||0),0))+' L';
- $('reportTransactions').textContent = fs.length;
- 
- const bidangList = ['BITU','BIP','PDO','DUKBIS'];
- let bData = {}; bidangList.forEach(b => { bData[b] = {count:0,liters:0,amount:0}; });
- fs.forEach(f => {
-  let bd = f.bidang || 'BITU'; if(!bData[bd]) bData[bd] = {count:0,liters:0,amount:0};
-  bData[bd].count++; bData[bd].liters += Number(f.liters||0); bData[bd].amount += Number(f.amount||0);
- });
- $('reportBidangTable').innerHTML = bidangList.map(b => {
-  let d = bData[b];
-  return `<tr><td><b>${esc(b)}</b></td><td>${d.count}</td><td>${num(d.liters)} L</td><td>${rupiah(d.amount)}</td><td>${d.liters?rupiah(d.amount/d.liters):rupiah(0)}</td></tr>`;
- }).join('');
-
- let by = {};
- fs.forEach(f => {
-   let v = db.vehicles.find(x => x.id === f.vehicleId);
-   let name = v ? `${v.plate} — ${v.model}` : 'Kendaraan dihapus';
-   if(!by[name]) by[name] = {count:0,liters:0,amount:0};
-   by[name].count++; by[name].liters += Number(f.liters||0); by[name].amount += Number(f.amount||0);
- });
- let entries = Object.entries(by).sort((a,b) => b[1].amount - a[1].amount);
- $('reportVehicleTable').innerHTML = entries.length ? entries.map(([n,x]) => `<tr><td>${esc(n)}</td><td>${x.count}</td><td>${num(x.liters)} L</td><td>${rupiah(x.amount)}</td><td>${x.liters?rupiah(x.amount/x.liters):rupiah(0)}</td></tr>`).join('') : '<tr><td colspan="5" class="empty">Belum ada data periode ini.</td></tr>';
+function aggregateFuel(fs) {
+  const bd = {}, veh = {};
+  ['BITU','BIP','PDO','DUKBIS'].forEach(b => bd[b] = { count:0, liters:0, bbm:0, total:0 });
+  fs.forEach(f => {
+    const c = fuelCosts(f), b = f.bidang || 'BITU', v = db.vehicles.find(x => x.id === f.vehicleId), n = v ? `${v.plate} — ${v.model}` : 'Kendaraan dihapus';
+    [[bd, b], [veh, n]].forEach(([o, k]) => { if (!o[k]) o[k] = { count:0, liters:0, bbm:0, total:0 }; o[k].count++; o[k].liters += Number(f.liters || 0); o[k].bbm += c.bbm; o[k].total += c.total; });
+  });
+  return { bd, veh };
 }
 
-function clearReportFilter() { $('reportFrom').value=''; $('reportTo').value=''; renderReports(); }
+function renderReports() {
+  const fs = reportFuel(), cs = fs.map(fuelCosts), sum = k => cs.reduce((t, c) => t + c[k], 0);
+  $('reportSpend').textContent = rupiah(sum('bbm'));
+  $('reportEtollCost').textContent = rupiah(sum('etoll'));
+  $('reportOtherCost').textContent = rupiah(sum('other'));
+  $('reportTotalCost').textContent = rupiah(sum('total'));
+  $('reportVolume').textContent = num(fs.reduce((s, x) => s + Number(x.liters || 0), 0)) + ' L';
+  $('reportTransactions').textContent = fs.length;
+
+  const { bd, veh } = aggregateFuel(fs);
+  const row = (name, d) => `<tr><td><b>${esc(name)}</b></td><td>${d.count}</td><td>${num(d.liters)} L</td><td>${rupiah(d.bbm)}</td><td><b>${rupiah(d.total)}</b></td><td>${d.liters ? rupiah(d.bbm / d.liters) : rupiah(0)}</td></tr>`;
+  $('reportBidangTable').innerHTML = Object.entries(bd).map(([n, d]) => row(n, d)).join('');
+  const entries = Object.entries(veh).sort((a, b) => b[1].total - a[1].total);
+  $('reportVehicleTable').innerHTML = entries.length ? entries.map(([n, d]) => row(n, d)).join('') : '<tr><td colspan="6" class="empty">Belum ada data pada periode ini.</td></tr>';
+
+  const et = (db.etoll || []).filter(r => inPeriod(r.createdAt)), ok = et.filter(etollApproved);
+  $('reportEtollCount').textContent = et.length;
+  $('reportEtollApproved').textContent = ok.length;
+  $('reportEtollUsed').textContent = rupiah(ok.reduce((t, r) => t + (etollUsed(r) || 0), 0));
+}
+
 function csvCell(v) { let s = String(v??''); if(/^[=+\-@]/.test(s)) s = "'"+s; return '"'+s.replace(/"/g,'""')+'"'; }
+// Ekspor Excel (.xlsx) mengikuti filter Tahun & Periode; judul + periode tertulis di atas tabel dan di nama file.
+function downloadSheet(base, title, headers, rows, totalsRow) {
+  const r = periodRange(), fname = `${base}_Periode_${r.file}`;
+  const aoa = [[title], ['Periode: ' + r.label], ['Dicetak: ' + today() + ' oleh ' + (currentUser.name || '-')], [], headers, ...rows];
+  if (totalsRow) aoa.push(totalsRow);
+  if (window.XLSX) {
+    const ws = XLSX.utils.aoa_to_sheet(aoa), last = Math.max(headers.length - 1, 0);
+    ws['!cols'] = headers.map((h, i) => ({ wch: Math.min(38, Math.max(String(h).length + 2, ...rows.slice(0, 300).map(x => String(x[i] ?? '').length + 2))) }));
+    ws['!merges'] = [0, 1, 2].map(n => ({ s: { r: n, c: 0 }, e: { r: n, c: last } }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, base.replace(/[\\\/?*\[\]:_]/g, ' ').slice(0, 31));
+    XLSX.writeFile(wb, fname + '.xlsx');
+    toast('File Excel berhasil diekspor: ' + fname + '.xlsx');
+    return;
+  }
+  const csv = '\uFEFF' + aoa.map(x => x.map(csvCell).join(';')).join('\r\n');   // cadangan bila pustaka Excel gagal dimuat
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+  a.download = fname + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('File CSV (Excel) berhasil diekspor: ' + fname + '.csv');
+}
+
 function downloadCSV(name, headers, rows) {
   const csv = '\uFEFF' + [headers, ...rows].map(r => r.map(csvCell).join(';')).join('\r\n');
   const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
@@ -2125,13 +2245,25 @@ function openImportCsvModal(defaultType='fuel') {
 function exportCSV(kind) {
   if (!requireAdmin()) return;
  if(kind==='fuel'){
-  downloadCSV('Permintaan_BBM',['Tanggal','Bidang','Sub-Bagian','Nomor Polisi','Merek/Model','Pengemudi','Metode','Jenis BBM','Liter','Biaya BBM','Biaya E-Toll','Biaya Lain-Lain','Total Biaya Yang Digunakan','Odometer KM','Referensi','SPBU','Lokasi','Catatan','Status'],db.fuel.map(f=>{let v=db.vehicles.find(x=>x.id===f.vehicleId)||{};return [f.date,f.bidang||'BITU',f.subBagian||'',v.plate,v.model,f.driver,f.method,f.fuelType,f.liters,...(c=>[c.bbm,c.etoll,c.other,c.total])(fuelCosts(f)),f.odometer,f.reference,f.spbu||f.station,f.location,f.notes,fuelStatus(f)]}))
+  const list = db.fuel.filter(f => inPeriod(f.date)).sort((a,b) => (a.date||'').localeCompare(b.date||''));
+  if (!list.length) { toast('Tidak ada data BBM pada periode terpilih.'); return; }
+  const headers = ['Tanggal','Bidang','Sub-Bagian','Nomor Polisi','Merek/Model','Pengemudi','Metode','Jenis BBM','Liter','Biaya BBM','Biaya E-Toll','Biaya Lain-Lain','Total Biaya Yang Digunakan','Odometer KM','Referensi','SPBU','Lokasi','Catatan','Status'];
+  const body = list.map(f => { const v = db.vehicles.find(x => x.id === f.vehicleId) || {}, c = fuelCosts(f); return [f.date,f.bidang||'BITU',f.subBagian||'',v.plate,v.model,f.driver,f.method,f.fuelType,Number(f.liters)||0,c.bbm,c.etoll,c.other,c.total,f.odometer,f.reference,f.spbu||f.station,f.location,f.notes,fuelStatus(f)]; });
+  const ok = list.filter(fuelApproved), sum = k => ok.reduce((t,f) => t + fuelCosts(f)[k], 0);
+  const tot = headers.map(() => ''); tot[0] = 'TOTAL (DISETUJUI)'; tot[8] = ok.reduce((t,f) => t + (Number(f.liters)||0), 0); tot[9] = sum('bbm'); tot[10] = sum('etoll'); tot[11] = sum('other'); tot[12] = sum('total');
+  downloadSheet('Laporan_BBM', 'LAPORAN PERMINTAAN BBM — PT SUCOFINDO (PERSERO) PUMA SCI BANDAR LAMPUNG', headers, body, tot);
+ } else if(kind==='bidang-summary' || kind==='vehicle-summary'){
+  const fs = reportFuel(); if (!fs.length) { toast('Tidak ada data pada periode terpilih.'); return; }
+  const { bd, veh } = aggregateFuel(fs), isB = kind === 'bidang-summary', src = isB ? bd : veh;
+  const body = Object.entries(src).sort((a,b) => isB ? 0 : b[1].total - a[1].total).map(([n,d]) => [n,d.count,d.liters,d.bbm,d.total,d.liters ? Math.round(d.bbm / d.liters) : 0]);
+  const tot = ['TOTAL', body.reduce((t,x)=>t+x[1],0), body.reduce((t,x)=>t+x[2],0), body.reduce((t,x)=>t+x[3],0), body.reduce((t,x)=>t+x[4],0), ''];
+  downloadSheet(isB ? 'Rekap_BBM_Per_Bidang' : 'Rekap_BBM_Per_Kendaraan', 'REKAP BBM ' + (isB ? 'PER BIDANG' : 'PER KENDARAAN') + ' (DISETUJUI) — PT SUCOFINDO PUMA SCI BANDAR LAMPUNG', [isB ? 'Bidang' : 'Kendaraan','Jumlah Transaksi','Total Liter','Biaya BBM','Total Biaya Yang Digunakan','Rata-Rata BBM / Liter'], body, tot);
  } else if(kind==='vehicles'){
   downloadCSV('Data_Kendaraan',['Nomor Polisi','Merek/Model','Jenis','Nomor Kartu BBM','Driver Default','Status'],db.vehicles.map(v=>[v.plate,v.model,v.type,v.card,v.driver,v.status]))
  } else if(kind==='requests'){
   downloadCSV('Permintaan_Mobil',['Tanggal Pengajuan','Pemohon','Divisi','Kontak','Tujuan','Keperluan','Tanggal Berangkat','Jam Berangkat','Tanggal Kembali','Jam Kembali','Nomor Polisi','Pengemudi','Status','Admin','Catatan Admin'],db.requests.map(r=>{let v=db.vehicles.find(x=>x.id===r.vehicleId)||{};return [r.createdAt,r.requester,r.division,r.contact,r.destination,r.purpose,r.departDate,r.departTime,r.returnDate,r.returnTime,v.plate,r.driver,r.status,r.admin,r.adminNotes]}))
  } else if(kind==='all'){
-  exportCSV('vehicles'); setTimeout(()=>exportCSV('fuel'), 300);
+  exportCSV('vehicles'); setTimeout(()=>exportCSV('fuel'), 300); setTimeout(exportEtoll, 700);
  }
 }
 
