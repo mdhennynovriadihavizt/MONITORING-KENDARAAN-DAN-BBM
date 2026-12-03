@@ -2189,9 +2189,11 @@ function renderReports() {
 // Angka ditulis polos (tanpa kutip, tanpa "Rp", tanpa pemisah ribuan, desimal pakai titik) agar dikenali Excel sebagai angka.
 const csvNum = v => { const n = Number(v); return isFinite(n) ? n : 0; };   // kosong / tidak valid = 0
 const round2 = n => Math.round(csvNum(n) * 100) / 100;
+// Desimal berkoma (Excel regional Indonesia), ditulis sebagai teks berkutip: "18,4"
+const csvDec = (v, dp = 3) => String(+csvNum(v).toFixed(dp)).replace('.', ',');
 function csvCell(v) {
   if (typeof v === 'number' && isFinite(v)) return String(Number.isInteger(v) ? v : +v.toFixed(6));
-  let s = String(v??''); if(/^[=+\-@]/.test(s)) s = "'"+s; return '"'+s.replace(/"/g,'""')+'"';
+  let s = String(v??''); if(/^[=+@]/.test(s) || /^-(?!$|\d+(,\d+)?$)/.test(s)) s = "'"+s; return '"'+s.replace(/"/g,'""')+'"';
 }
 // Ekspor CSV murni (tanpa pustaka eksternal): mengikuti filter Tahun & Periode.
 // Baris atas = judul, periode, tanggal cetak; baris bawah = TOTAL. UTF-8 BOM agar rapi di Microsoft Excel.
@@ -2249,16 +2251,16 @@ function exportCSV(kind) {
   const list = db.fuel.filter(f => inPeriod(f.date)).sort((a,b) => (a.date||'').localeCompare(b.date||''));
   if (!list.length) { toast('Tidak ada data BBM pada periode terpilih.'); return; }
   const headers = ['Tanggal','Bidang','Sub-Bagian','Nomor Polisi','Merek/Model','Pengemudi','Metode','Jenis BBM','Liter','Biaya BBM','Biaya E-Toll','Biaya Lain-Lain','Total Biaya Yang Digunakan','Odometer KM','Referensi','SPBU','Lokasi','Catatan','Status'];
-  const body = list.map(f => { const v = db.vehicles.find(x => x.id === f.vehicleId) || {}, c = fuelCosts(f); return [f.date,f.bidang||'BITU',f.subBagian||'',v.plate,v.model,f.driver,f.method,f.fuelType,csvNum(f.liters),csvNum(c.bbm),csvNum(c.etoll),csvNum(c.other),csvNum(c.total),csvNum(f.odometer),f.reference,f.spbu||f.station,f.location,f.notes,fuelStatus(f)]; });
+  const body = list.map(f => { const v = db.vehicles.find(x => x.id === f.vehicleId) || {}, c = fuelCosts(f); return [f.date,f.bidang||'BITU',f.subBagian||'',v.plate,v.model,f.driver,f.method,f.fuelType,csvDec(f.liters),csvNum(c.bbm),csvNum(c.etoll),csvNum(c.other),csvNum(c.total),csvNum(f.odometer),f.reference,f.spbu||f.station,f.location,f.notes,fuelStatus(f)]; });
   const ok = list.filter(fuelApproved), sum = k => ok.reduce((t,f) => t + fuelCosts(f)[k], 0);
-  const tot = headers.map(() => ''); tot[0] = 'TOTAL (DISETUJUI)'; tot[8] = round2(ok.reduce((t,f) => t + csvNum(f.liters), 0)); tot[9] = csvNum(sum('bbm')); tot[10] = csvNum(sum('etoll')); tot[11] = csvNum(sum('other')); tot[12] = csvNum(sum('total'));
+  const tot = headers.map(() => ''); tot[0] = 'TOTAL (DISETUJUI)'; tot[8] = csvDec(ok.reduce((t,f) => t + csvNum(f.liters), 0)); tot[9] = csvNum(sum('bbm')); tot[10] = csvNum(sum('etoll')); tot[11] = csvNum(sum('other')); tot[12] = csvNum(sum('total'));
   downloadReportCSV('Laporan_BBM', 'LAPORAN PERMINTAAN BBM — PT SUCOFINDO (PERSERO) PUMA SCI BANDAR LAMPUNG', headers, body, tot);
  } else if(kind==='bidang-summary' || kind==='vehicle-summary'){
   const fs = reportFuel(); if (!fs.length) { toast('Tidak ada data pada periode terpilih.'); return; }
   const { bd, veh } = aggregateFuel(fs), isB = kind === 'bidang-summary', src = isB ? bd : veh;
-  const body = Object.entries(src).sort((a,b) => isB ? 0 : b[1].total - a[1].total).map(([n,d]) => [n,d.count,round2(d.liters),csvNum(d.bbm),csvNum(d.total),d.liters ? Math.round(d.bbm / d.liters) : 0]);
-  const tot = ['TOTAL', body.reduce((t,x)=>t+x[1],0), round2(body.reduce((t,x)=>t+x[2],0)), csvNum(body.reduce((t,x)=>t+x[3],0)), csvNum(body.reduce((t,x)=>t+x[4],0)), 0];
-  tot[5] = tot[2] ? Math.round(tot[3] / tot[2]) : 0;   // rata-rata BBM per liter dari total
+  const body = Object.entries(src).sort((a,b) => isB ? 0 : b[1].total - a[1].total).map(([n,d]) => [n,d.count,csvDec(d.liters),csvNum(d.bbm),csvNum(d.total),csvDec(d.liters ? d.bbm / d.liters : 0, 2)]);
+  const vals = Object.values(src), sL = vals.reduce((t,d) => t + d.liters, 0), sB = vals.reduce((t,d) => t + d.bbm, 0), sT = vals.reduce((t,d) => t + d.total, 0);
+  const tot = ['TOTAL', vals.reduce((t,d) => t + d.count, 0), csvDec(sL), csvNum(sB), csvNum(sT), csvDec(sL ? sB / sL : 0, 2)];   // rata-rata BBM per liter dari total
   downloadReportCSV(isB ? 'Rekap_BBM_Per_Bidang' : 'Rekap_BBM_Per_Kendaraan', 'REKAP BBM ' + (isB ? 'PER BIDANG' : 'PER KENDARAAN') + ' (DISETUJUI) — PT SUCOFINDO PUMA SCI BANDAR LAMPUNG', [isB ? 'Bidang' : 'Kendaraan','Jumlah Transaksi','Total Liter','Biaya BBM','Total Biaya Yang Digunakan','Rata-Rata BBM / Liter'], body, tot);
  } else if(kind==='vehicles'){
   downloadCSV('Data_Kendaraan',['Nomor Polisi','Merek/Model','Jenis','Nomor Kartu BBM','Driver Default','Status'],db.vehicles.map(v=>[v.plate,v.model,v.type,v.card,v.driver,v.status]))
