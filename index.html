@@ -2196,12 +2196,15 @@ function csvCell(v) {
   let s = String(v??''); if(/^[=+@]/.test(s) || /^-(?!$|\d+(,\d+)?$)/.test(s)) s = "'"+s; return '"'+s.replace(/"/g,'""')+'"';
 }
 // Ekspor CSV murni (tanpa pustaka eksternal): mengikuti filter Tahun & Periode.
-// Baris atas = judul, periode, tanggal cetak; baris bawah = TOTAL. UTF-8 BOM agar rapi di Microsoft Excel.
+// Baris 1 = header kolom, lalu data, baris TOTAL, dan keterangan periode di bagian bawah. UTF-8 BOM agar rapi di Microsoft Excel.
 // Setiap sel diapit tanda kutip ganda (koma / baris baru di dalam teks tidak menggeser kolom).
 function downloadReportCSV(base, title, headers, rows, totalsRow) {
   const r = periodRange(), fname = `${base}_Periode_${r.file}.csv`;
-  const aoa = [[title], ['Periode: ' + r.label], ['Dicetak: ' + today() + ' oleh ' + (currentUser.name || '-')], [], headers, ...rows];
+  // Header kolom WAJIB di baris 1 agar Excel / Power Query mengenali kolom angka sebagai numerik (otomatis Sum saat diblok).
+  // Keterangan laporan (judul, periode, tanggal cetak) ditaruh di bawah baris TOTAL.
+  const aoa = [headers, ...rows];
   if (totalsRow) aoa.push(totalsRow);
+  aoa.push([], [title], ['Periode: ' + r.label], ['Dicetak: ' + today() + ' oleh ' + (currentUser.name || '-')]);
   const csv = '\uFEFF' + aoa.map(x => x.map(csvCell).join(';')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
